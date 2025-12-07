@@ -130,6 +130,31 @@ static: true
 
 This will fetch 5 completed Engineering issues, write them as static markdown without descriptions, and replace the code block with that content.
 
+#### Include Comments
+
+If you want the plugin to include the comments (conversations) from each issue, enable the `comments` option (or `includeComments`) in the code block options.
+
+```linear
+id: LIN-123
+comments: true
+```
+
+When `comments: true` is set:
+- The plugin will fetch the comments for each issue (up to a reasonable default limit).
+- Comments are included both in dynamic rendering and in static markdown output (if `static: true` is also set).
+- Each comment includes the author name, timestamp, and the comment body rendered as markdown.
+
+Example combining comments with other options:
+
+```linear
+team: Engineering
+status: In Progress
+limit: 5
+comments: true
+```
+
+This will fetch 5 matching issues and include their comments below each issue.
+
 ### Combining Options
 
 You can combine multiple options to create specific views:
