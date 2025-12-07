@@ -97,6 +97,39 @@ To show only issue titles without descriptions, use the `hideDescription` option
 hideDescription: true
 ```
 
+#### Static Content Mode
+
+By default, the plugin renders Linear issues dynamically - they update when you refresh the note. If you want to capture the current state of issues as static markdown content that won't change, use the `static` option:
+
+```linear
+id: LIN-123
+static: true
+```
+
+When `static: true` is set:
+- The code block will be replaced with static markdown content
+- The content will include the issue title, status, due date, and description (if not hidden)
+- The content will NOT update automatically - it's a snapshot of the issue at the time of fetching
+- You'll see a confirmation message "✓ Content replaced with static markdown" after the replacement
+
+This is useful for:
+- Creating historical records of issues
+- Documenting the state of work at a specific point in time
+- Preventing automatic updates to issue information
+- Creating reports or summaries that shouldn't change
+
+Example with static mode and other options:
+
+```linear
+team: Engineering
+status: Done
+limit: 5
+hideDescription: true
+static: true
+```
+
+This will fetch 5 completed Engineering issues, write them as static markdown without descriptions, and replace the code block with that content.
+
 ### Combining Options
 
 You can combine multiple options to create specific views:
