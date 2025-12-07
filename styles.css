@@ -106,6 +106,57 @@
     margin-top: 0.5em;
 }
 
+/* Comments styling */
+.linear-issue-comments {
+    margin-top: 0.75em;
+    padding-top: 0.75em;
+    border-top: 1px dashed var(--background-modifier-border);
+}
+
+.linear-issue-comments-title {
+    font-weight: 600;
+    margin-bottom: 0.5em;
+    color: var(--text-normal);
+    font-size: 0.95em;
+}
+
+.linear-issue-comment {
+    display: block;
+    background: rgba(0,0,0,0.02);
+    border-radius: 6px;
+    padding: 0.6em 0.75em;
+    margin-bottom: 0.5em;
+    border-left: 3px solid var(--background-modifier-border);
+}
+
+.linear-issue-comment-meta {
+    font-size: 0.8em;
+    color: var(--text-muted);
+    margin-bottom: 0.35em;
+}
+
+.linear-issue-comment-body {
+    font-size: 0.9em;
+    color: var(--text-normal);
+    line-height: 1.4;
+}
+
+/* Slight visual accent for recent comments */
+.linear-issue-comment.recent {
+    background: rgba(52,199,89,0.06);
+    border-left-color: #34c759;
+}
+
+/* Small screens: tighten spacing */
+@media (max-width: 600px) {
+    .linear-issue {
+        padding: 0.75em;
+    }
+    .linear-issue-comment {
+        padding: 0.5em 0.6em;
+    }
+}
+
 /* Settings page styles */
 .linear-api-valid {
     border-color: var(--text-success) !important;
