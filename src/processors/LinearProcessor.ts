@@ -1,4 +1,4 @@
-import { MarkdownPostProcessorContext, MarkdownRenderer, MarkdownRenderChild, App } from "obsidian";
+import { MarkdownPostProcessorContext, MarkdownRenderer, MarkdownRenderChild, App, TFile } from "obsidian";
 import { LinearService, IssueOptions } from "../services/LinearService";
 import type { Issue, WorkflowState } from "@linear/sdk";
 import { LinearPluginSettings } from '../settings';
@@ -66,6 +66,10 @@ export class LinearProcessor extends MarkdownRenderChild {
                 if (parsed.hideDescription && parsed.hideDescription === true) {
                     options.hideDescription = true;
                 }
+                
+                if (parsed.static && parsed.static === true) {
+                    options.static = true;
+                }
             }
             
             this.log('Final parsed options:', options);
@@ -75,6 +79,88 @@ export class LinearProcessor extends MarkdownRenderChild {
         }
 
         return options;
+    }
+
+    private async issueToMarkdown(issue: Issue, options: IssueOptions): Promise<string> {
+        let markdown = '';
+        
+        // Title with link
+        markdown += `### [${issue.identifier}: ${issue.title}](${issue.url})\n\n`;
+        
+        // Metadata
+        const metadata: string[] = [];
+        
+        // Status
+        if (issue.state) {
+            const state = await issue.state;
+            metadata.push(`**Estado:** ${state.name}`);
+        }
+        
+        // Due date
+        if (issue.dueDate) {
+            const dueDate = new Date(issue.dueDate);
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const tomorrow = new Date(today);
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            
+            let dueDateText = '';
+            if (dueDate.toDateString() === today.toDateString()) {
+                dueDateText = `📅 **Vence Hoy:** ${dueDate.toLocaleDateString()}`;
+            } else if (dueDate.toDateString() === tomorrow.toDateString()) {
+                dueDateText = `📅 **Vence Mañana:** ${dueDate.toLocaleDateString()}`;
+            } else if (dueDate < today) {
+                dueDateText = `⚠️ **Atrasado:** ${dueDate.toLocaleDateString()}`;
+            } else {
+                dueDateText = `📅 **Vence:** ${dueDate.toLocaleDateString()}`;
+            }
+            metadata.push(dueDateText);
+        } else {
+            metadata.push('📅 **Sin fecha de vencimiento**');
+        }
+        
+        if (metadata.length > 0) {
+            markdown += metadata.join(' | ') + '\n\n';
+        }
+        
+        // Description
+        if (!options.hideDescription && issue.description) {
+            markdown += issue.description + '\n\n';
+        }
+        
+        markdown += '---\n\n';
+        
+        return markdown;
+    }
+
+    private async replaceBlockWithStatic(ctx: MarkdownPostProcessorContext, staticContent: string) {
+        const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
+        if (!(file instanceof TFile)) {
+            this.log('Could not find file for static replacement', ctx.sourcePath, true);
+            return;
+        }
+
+        const content = await this.app.vault.read(file);
+        const lines = content.split('\n');
+        
+        // Find the code block boundaries
+        const sectionInfo = ctx.getSectionInfo(this.containerEl);
+        if (!sectionInfo) {
+            this.log('Could not get section info for static replacement', null, true);
+            return;
+        }
+
+        const startLine = sectionInfo.lineStart;
+        const endLine = sectionInfo.lineEnd;
+        
+        // Replace the code block with static content
+        const before = lines.slice(0, startLine).join('\n');
+        const after = lines.slice(endLine + 1).join('\n');
+        
+        const newContent = before + '\n' + staticContent.trim() + '\n' + after;
+        
+        await this.app.vault.modify(file, newContent);
+        this.log('Replaced code block with static content');
     }
 
     private async renderIssue(container: HTMLDivElement, issue: Issue, options: IssueOptions, ctx: MarkdownPostProcessorContext) {
@@ -206,6 +292,24 @@ export class LinearProcessor extends MarkdownRenderChild {
             if (issueIds && issueIds.length > 0) {
                 this.log('Fetching multiple issues by IDs:', issueIds);
                 el.empty();
+                
+                // Handle static mode
+                if (options.static) {
+                    let staticContent = '';
+                    for (const id of issueIds) {
+                        if (typeof id !== 'string') continue;
+                        const issue = await this.linearService.getIssueById(id);
+                        if (issue) {
+                            staticContent += await this.issueToMarkdown(issue, options);
+                        } else {
+                            staticContent += `> ⚠️ No Linear issue found for ID: ${id}\n\n`;
+                        }
+                    }
+                    await this.replaceBlockWithStatic(ctx, staticContent);
+                    el.createEl("p", { text: "✓ Content replaced with static markdown" });
+                    return;
+                }
+                
                 const container = el.createDiv({ cls: "linear-issues-container" });
                 let found = false;
                 for (const id of issueIds) {
@@ -235,6 +339,14 @@ export class LinearProcessor extends MarkdownRenderChild {
                 const issue = await this.linearService.getIssueById(issueId);
                 el.empty();
                 if (issue) {
+                    // Handle static mode
+                    if (options.static) {
+                        const staticContent = await this.issueToMarkdown(issue, options);
+                        await this.replaceBlockWithStatic(ctx, staticContent);
+                        el.createEl("p", { text: "✓ Content replaced with static markdown" });
+                        return;
+                    }
+                    
                     const container = el.createDiv({ cls: "linear-issues-container" });
                     await this.renderIssue(container, issue, options, ctx);
                 } else {
@@ -260,6 +372,17 @@ export class LinearProcessor extends MarkdownRenderChild {
                     : "No issues found";
                 this.log('No matching issues:', message);
                 el.createEl("p", { text: message });
+                return;
+            }
+
+            // Handle static mode for filtered issues
+            if (options.static) {
+                let staticContent = '';
+                for (const issue of issues) {
+                    staticContent += await this.issueToMarkdown(issue, options);
+                }
+                await this.replaceBlockWithStatic(ctx, staticContent);
+                el.createEl("p", { text: "✓ Content replaced with static markdown" });
                 return;
             }
 

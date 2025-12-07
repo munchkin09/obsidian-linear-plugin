@@ -32,6 +32,7 @@ export interface IssueOptions {
         direction: 'asc' | 'desc';
     };
     hideDescription?: boolean;
+    static?: boolean;
 }
 
 export class LinearService {
