@@ -33,6 +33,7 @@ export interface IssueOptions {
     };
     hideDescription?: boolean;
     static?: boolean;
+    includeComments?: boolean;
 }
 
 export class LinearService {
@@ -352,6 +353,54 @@ export class LinearService {
             this.log('Failed to fetch Linear issue by ID - API error', error, true);
             new Notice(`Failed to fetch Linear issue for ID: ${issueId}`);
             return null;
+        }
+    }
+
+    async getCommentsForIssue(issueId: string, first: number = 100): Promise<Array<{ id: string; body: string; createdAt: string; authorName?: string }>> {
+        try {
+            this.log(`Fetching comments for issue ID: ${issueId}`);
+            const client = await this.ensureClient();
+
+            const response = await client.client.rawRequest<{
+                issue: {
+                    comments: {
+                        nodes: Array<{
+                            id: string;
+                            body: string;
+                            createdAt: string;
+                            creator?: { name?: string };
+                        }>;
+                    };
+                };
+            }, { id: string; first: number }>(`
+                query IssueComments($id: String!, $first: Int!) {
+                    issue(id: $id) {
+                        comments(first: $first) {
+                            nodes {
+                                id
+                                body
+                                createdAt
+                                creator {
+                                    name
+                                }
+                            }
+                        }
+                    }
+                }
+            `, { id: issueId, first });
+
+            const nodes = response?.data?.issue?.comments?.nodes || [];
+            this.log(`Fetched ${nodes.length} comments for issue ${issueId}`);
+
+            return nodes.map(n => ({
+                id: n.id,
+                body: n.body || '',
+                createdAt: n.createdAt,
+                authorName: n.creator?.name
+            }));
+        } catch (error) {
+            this.log('Failed to fetch comments for issue - API error', error, true);
+            return [];
         }
     }
 } 

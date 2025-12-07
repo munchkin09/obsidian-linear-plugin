@@ -6,6 +6,8 @@ import { parseYaml } from 'obsidian';
 
 export class LinearProcessor extends MarkdownRenderChild {
     private linearService: LinearService;
+    private readonly RECENT_DAYS = 3;
+    private readonly RECENT_MS = 3 * 24 * 60 * 60 * 1000;
 
     constructor(private settings: LinearPluginSettings, containerEl: HTMLElement, private app: App) {
         super(containerEl);
@@ -70,6 +72,10 @@ export class LinearProcessor extends MarkdownRenderChild {
                 if (parsed.static && parsed.static === true) {
                     options.static = true;
                 }
+                
+                if ((parsed.comments && parsed.comments === true) || (parsed.includeComments && parsed.includeComments === true)) {
+                    options.includeComments = true;
+                }
             }
             
             this.log('Final parsed options:', options);
@@ -128,8 +134,33 @@ export class LinearProcessor extends MarkdownRenderChild {
             markdown += issue.description + '\n\n';
         }
         
+        // Comments
+        if (options.includeComments) {
+            try {
+                const comments = await this.linearService.getCommentsForIssue(issue.id);
+                if (comments && comments.length > 0) {
+                    markdown += '**Comentarios:**\n\n';
+                    for (const c of comments) {
+                        const createdAt = c.createdAt ? new Date(c.createdAt) : null;
+                        const isRecent = createdAt ? (Date.now() - createdAt.getTime()) <= this.RECENT_MS : false;
+                        const author = c.authorName || 'Sin autor';
+                        const date = createdAt ? createdAt.toLocaleString() : '';
+                        // Mark recent comments in the static output for visibility
+                        const recentMarker = isRecent ? ' 🔔 **(Reciente)**' : '';
+                        // Indent comment body for readability
+                        markdown += `- **${author}** (${date})${recentMarker}:\n\n`;
+                        // Preserve comment body as-is (it may already be markdown)
+                        markdown += c.body + '\n\n';
+                    }
+                    markdown += '---\n\n';
+                }
+            } catch (e) {
+                this.log('Failed to fetch comments for markdown output', e, true);
+            }
+        }
+
         markdown += '---\n\n';
-        
+
         return markdown;
     }
 
@@ -262,6 +293,30 @@ export class LinearProcessor extends MarkdownRenderChild {
                     hasDescription: !!issue.description,
                     reason: !issue.description ? 'no description' : 'hideDescription is true'
                 });
+            }
+
+            // Add comments if requested
+            if (options.includeComments) {
+                try {
+                    const comments = await this.linearService.getCommentsForIssue(issue.id);
+                    if (comments && comments.length > 0) {
+                        const commentsEl = issueEl.createDiv({ cls: 'linear-issue-comments' });
+                        commentsEl.createDiv({ cls: 'linear-issue-comments-title', text: 'Comentarios' });
+                        for (const c of comments) {
+                            const createdAt = c.createdAt ? new Date(c.createdAt) : null;
+                            const isRecent = createdAt ? (Date.now() - createdAt.getTime()) <= this.RECENT_MS : false;
+                            const cls = isRecent ? 'linear-issue-comment recent' : 'linear-issue-comment';
+                            const commentEl = commentsEl.createDiv({ cls });
+                            const author = c.authorName || 'Sin autor';
+                            const dateText = createdAt ? createdAt.toLocaleString() : '';
+                            commentEl.createDiv({ cls: 'linear-issue-comment-meta', text: `${author} • ${dateText}` });
+                            const bodyEl = commentEl.createDiv({ cls: 'linear-issue-comment-body' });
+                            await MarkdownRenderer.render(this.app, c.body || '', bodyEl, ctx.sourcePath, this);
+                        }
+                    }
+                } catch (e) {
+                    this.log('Failed to render comments', e, true);
+                }
             }
         } catch (error) {
             this.log('Failed to render issue', error, true);
